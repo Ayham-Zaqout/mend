@@ -414,7 +414,6 @@ body::before {
 .input-premium {
   min-height: 48px;
   width: 100%;
-  padding: 0.75rem 1.125rem;
   border-radius: var(--radius-lg);
   border: 1.5px solid var(--border);
   background: var(--surface);
@@ -428,6 +427,14 @@ body::before {
   border-color: var(--accent);
   box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.14);
   background: #ffffff;
+}
+
+/* Hide default browser password reveal icons */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .skeleton-loading {
