@@ -1,80 +1,50 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { specialtyOptions } from "@/data/specialtyOptions";
+import { ArrowRight } from "lucide-react";
 
-const SpecialityMenu = () => {
+import { doctorRecords } from "@/data/doctors";
+import { specialties } from "@/data/specialties";
+
+export default function SpecialityMenu() {
   return (
-    <section className="container py-16 md:py-20" id="speciality">
-      <div className="mb-10 flex flex-col gap-4 md:mb-12 md:flex-row md:items-end md:justify-between">
-        <div className="max-w-xl">
-          <p className="label-caps mb-3">Browse by specialty</p>
-          <h2 className="heading-section text-3xl md:text-4xl">
+    <section className="container section" id="specialties" aria-labelledby="specialties-heading">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow mb-1.5">Specialties</p>
+          <h2 id="specialties-heading" className="text-2xl font-extrabold tracking-tight md:text-3xl">
             Find care by specialty
           </h2>
-          <p className="mt-3 text-base text-foreground-muted">
-            Choose a specialty, compare verified doctors, and book a time that
-            fits.
-          </p>
         </div>
-
         <Link
           href="/doctors"
-          className="hidden items-center gap-2 self-start rounded-xl border border-border bg-surface px-5 py-3 text-sm font-semibold text-foreground transition-colors duration-300 hover:border-accent/40 hover:text-primary md:inline-flex"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-ink hover:underline"
         >
-          View all specialties
-          <ArrowRight size={15} />
+          All doctors
+          <ArrowRight size={15} className="rtl:rotate-180" aria-hidden="true" />
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
-        {specialtyOptions.map((item) => (
-          <Link
-            key={item.name}
-            className="group relative flex h-full flex-col items-center gap-4 overflow-hidden rounded-2xl border border-border bg-surface px-4 py-7 text-center shadow-soft transition-all duration-300 hover:-translate-y-1.5 hover:border-transparent hover:shadow-hover"
-            href={`/doctors?specialty=${encodeURIComponent(item.name)}`}
-          >
-            <div
-              className={`absolute inset-x-0 top-0 h-1 origin-left scale-x-0 transition-transform duration-300 group-hover:scale-x-100 ${item.topBarClasses}`}
-            />
-
-            <div
-              className={`relative flex h-19 w-19 items-center justify-center rounded-2xl transition-transform duration-300 group-hover:scale-105 ${item.iconWrapClasses}`}
-            >
-              <Image
-                alt=""
-                className="h-11 w-11 object-contain"
-                width={88}
-                height={88}
-                src={item.iconUrl}
-              />
-              <span
-                className={`absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-surface opacity-0 shadow-soft transition-all duration-300 group-hover:opacity-100 ${item.arrowClasses}`}
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {specialties.map((item) => {
+          const count = doctorRecords.filter((d) => d.specialty === item.name).length;
+          return (
+            <li key={item.name}>
+              <Link
+                href={`/doctors?specialty=${encodeURIComponent(item.name)}`}
+                className={`tone-${item.tone} flex h-full flex-col items-center gap-3 rounded-xl border border-border bg-surface px-3 py-5 text-center transition-colors duration-200 hover:border-(--tone)`}
               >
-                <ArrowUpRight size={13} strokeWidth={2.4} />
-              </span>
-            </div>
-
-            <p className="text-sm font-bold leading-snug text-foreground transition-colors duration-300 group-hover:text-primary">
-              {item.name}
-            </p>
-          </Link>
-        ))}
-      </div>
-
-      <div className="mt-8 flex justify-center md:hidden">
-        <Link
-          href="/doctors"
-          className="inline-flex items-center gap-2 rounded-xl border border-border bg-surface px-5 py-3 text-sm font-semibold text-foreground"
-        >
-          View all specialties
-          <ArrowRight size={15} />
-        </Link>
-      </div>
+                <span className="grid size-14 place-items-center rounded-xl bg-(--tone-soft)">
+                  <Image alt="" src={item.iconUrl} width={64} height={64} className="size-9 object-contain" />
+                </span>
+                <span className="text-sm font-bold leading-snug text-foreground">{item.name}</span>
+                <span className="mt-auto text-xs text-subtle">
+                  {count} {count === 1 ? "doctor" : "doctors"}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
-};
-
-export default SpecialityMenu;
+}

@@ -1,273 +1,164 @@
 "use client";
 
-import { Suspense, useEffect, useMemo } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import Image from "next/image";
-import { SearchX, SlidersHorizontal } from "lucide-react";
+import { Suspense, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Search, SearchX } from "lucide-react";
 
+import DoctorCard from "@/components/DoctorCard";
+import Button from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
 import { doctorRecords } from "@/data/doctors";
-import { specialtyOptions } from "@/data/specialties";
+import { specialties } from "@/data/specialties";
 
-const readSpecialty = (params) => params.get("specialty") || undefined;
+function Chip({ active, tone, onClick, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`${tone ? `tone-${tone}` : ""} min-h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
+        active
+          ? "border-(--tone,var(--primary)) bg-(--tone-soft,var(--primary-soft)) text-(--tone-ink,var(--primary))"
+          : "border-border bg-surface text-foreground-muted hover:border-(--tone,var(--border-strong)) hover:text-foreground"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
 
 function DoctorsContent() {
-    const router = useRouter();
-    const searchParams = useSearchParams();
-    const selected = readSpecialty(searchParams);
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [query, setQuery] = useState("");
 
-    useEffect(() => {
-        document.title = "Find a Doctor | Mend";
-    }, []);
+  const specialty = specialties.some((s) => s.name === params.get("specialty"))
+    ? params.get("specialty")
+    : null;
+  const todayOnly = params.get("today") === "1";
 
-    const doctors = useMemo(() => {
-        if (!selected) return doctorRecords;
-        return doctorRecords.filter((doc) => doc.specialty === selected);
-    }, [selected]);
+  const setParam = (key, value) => {
+    const next = new URLSearchParams(params.toString());
+    if (value) next.set(key, value);
+    else next.delete(key);
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
-    const handleSpecialtyChange = (specialty) => {
-        if (!specialty) {
-            router.replace("/doctors", { scroll: false });
-            return;
-        }
-        router.replace(
-            `/doctors?specialty=${encodeURIComponent(specialty)}`,
-            { scroll: false }
-        );
-    };
-
-    return (
-        <div className="container space-y-8 md:space-y-10">
-            <header className="max-w-2xl">
-                <p className="label-caps mb-3">Our specialists</p>
-                <h1 className="heading-section text-3xl md:text-4xl lg:text-[2.6rem]">
-                    Find your doctor
-                </h1>
-                <p className="mt-3 text-base text-foreground-muted md:text-lg">
-                    Filter by specialty, compare verified profiles, and book a slot with
-                    confidence.
-                </p>
-            </header>
-
-            <div className="space-y-6">
-                <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
-                    <button
-                        type="button"
-                        onClick={() => handleSpecialtyChange(undefined)}
-                        className={`shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition-colors duration-200 ${!selected
-                            ? "bg-primary text-white shadow-btn"
-                            : "border border-border bg-surface text-foreground-muted"
-                            }`}
-                    >
-                        All
-                    </button>
-                    {specialtyOptions.map((spec) => {
-                        const active = selected === spec.name;
-                        return (
-                            <button
-                                key={spec.name}
-                                type="button"
-                                onClick={() =>
-                                    handleSpecialtyChange(active ? undefined : spec.name)
-                                }
-                                className={`shrink-0 rounded-xl px-4 py-2 text-sm font-semibold transition-colors duration-200 ${active
-                                    ? "bg-primary text-white shadow-btn"
-                                    : "border border-border bg-surface text-foreground-muted"
-                                    }`}
-                            >
-                                {spec.name}
-                            </button>
-                        );
-                    })}
-                </div>
-
-                <section className="grid gap-6 lg:grid-cols-[280px_1fr] lg:gap-8">
-                    <aside className="sticky top-22 hidden flex-col gap-1 self-start rounded-2xl border border-border bg-surface p-4 shadow-soft lg:flex lg:p-5">
-                        <div className="mb-3 flex items-end justify-between gap-3 px-2">
-                            <div>
-                                <p className="label-caps">Specialties</p>
-                                <p className="mt-1 text-xs font-medium text-foreground-muted">
-                                    {doctors.length} doctor{doctors.length === 1 ? "" : "s"}
-                                </p>
-                            </div>
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={() => handleSpecialtyChange(undefined)}
-                            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-200 ${!selected
-                                ? "bg-primary font-bold text-white shadow-btn"
-                                : "font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground"
-                                }`}
-                        >
-                            {!selected && (
-                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-teal-300" />
-                            )}
-                            All specialties
-                        </button>
-
-                        <div className="my-2 h-px bg-border" />
-
-                        <div className="flex max-h-[min(60vh,480px)] flex-col gap-1 overflow-y-auto">
-                            {specialtyOptions.map((spec) => {
-                                const isActive = selected === spec.name;
-                                return (
-                                    <button
-                                        key={spec.name}
-                                        type="button"
-                                        onClick={() =>
-                                            handleSpecialtyChange(isActive ? undefined : spec.name)
-                                        }
-                                        className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-200 ${isActive
-                                            ? "bg-primary-soft font-bold text-primary"
-                                            : "font-medium text-foreground-muted hover:bg-surface-muted hover:text-foreground"
-                                            }`}
-                                    >
-                                        <span
-                                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors duration-200 ${isActive
-                                                ? "border-accent/25 bg-accent-soft"
-                                                : "border-border bg-background"
-                                                }`}
-                                        >
-                                            <Image
-                                                src={spec.iconUrl}
-                                                alt=""
-                                                width={22}
-                                                height={22}
-                                                className="h-5.5 w-5.5 object-contain"
-                                            />
-                                        </span>
-                                        <span className="min-w-0 flex-1 leading-snug">{spec.name}</span>
-                                        {isActive && (
-                                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
-                                        )}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                    </aside>
-
-                    <div className="space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="inline-flex items-center gap-2 text-sm font-semibold text-foreground-muted">
-                                <SlidersHorizontal size={15} className="text-accent" />
-                                {selected ? (
-                                    <span>
-                                        Showing <span className="text-foreground">{selected}</span>
-                                    </span>
-                                ) : (
-                                    <span>Showing all specialties</span>
-                                )}
-                            </div>
-                            <p className="text-sm font-bold text-primary">
-                                {doctors.length} result{doctors.length === 1 ? "" : "s"}
-                            </p>
-                        </div>
-
-                        {doctors.length ? (
-                            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                                {doctors.map((doc) => {
-                                    const available = doc.isAvailableToday;
-                                    return (
-                                        <a
-                                            key={doc.id}
-                                            href={`/appointment/${doc.id}`}
-                                            className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border bg-surface no-underline shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-accent/40 hover:shadow-hover"
-                                        >
-                                            <div className="relative aspect-4/3 overflow-hidden bg-linear-to-b from-primary-soft to-surface-muted">
-                                                <Image
-                                                    alt={doc.name}
-                                                    fill
-                                                    src={doc.imageUrl}
-                                                    className="object-cover object-top transition-transform duration-500 group-hover:scale-[1.05]"
-                                                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                                                />
-                                                <div
-                                                    aria-hidden
-                                                    className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-linear-to-t from-surface from-8% to-transparent"
-                                                />
-                                                <div className="absolute left-3 top-3 right-3 flex items-start justify-between gap-2">
-                                                    <span
-                                                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold backdrop-blur-md ${available
-                                                            ? "border-emerald-200/80 bg-white/90 text-emerald-700"
-                                                            : "border-border bg-white/90 text-foreground-muted"
-                                                            }`}
-                                                    >
-                                                        <span
-                                                            className={`h-1.5 w-1.5 rounded-full ${available ? "bg-emerald-500" : "bg-slate-400"
-                                                                }`}
-                                                        />
-                                                        {available ? "Available today" : "Next: Tomorrow"}
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex flex-1 flex-col gap-2.5 px-4 pb-4 pt-1">
-                                                <div>
-                                                    <p className="line-clamp-1 text-[15px] font-extrabold tracking-tight text-foreground">
-                                                        {doc.name}
-                                                    </p>
-                                                    <p className="mt-1 text-[13px] font-semibold text-accent">
-                                                        {doc.specialty}
-                                                    </p>
-                                                </div>
-                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-foreground-muted">
-                                                    <span>{doc.degree}</span>
-                                                    <span aria-hidden className="text-border-strong">·</span>
-                                                    <span>{doc.experienceText}</span>
-                                                </div>
-                                                <div className="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
-                                                    <p className="text-[13px]">
-                                                        <span className="font-extrabold text-primary">
-                                                            ${doc.consultationFee}
-                                                        </span>
-                                                        <span className="ml-0.5 font-medium text-text-subtle">
-                                                            /visit
-                                                        </span>
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </a>
-                                    );
-                                })}
-                            </div>
-                        ) : (
-                            <div className="flex min-h-90 items-center justify-center rounded-2xl border border-dashed border-border-strong bg-surface p-10 text-center shadow-soft">
-                                <div className="flex max-w-sm flex-col items-center gap-4">
-                                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface-muted text-text-subtle">
-                                        <SearchX size={24} strokeWidth={1.5} />
-                                    </div>
-                                    <div>
-                                        <p className="text-lg font-bold text-foreground">
-                                            No specialists found
-                                        </p>
-                                        <p className="mt-1 text-sm text-foreground-muted">
-                                            There are no doctors in this category yet. Try another
-                                            specialty.
-                                        </p>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => handleSpecialtyChange(undefined)}
-                                        className="rounded-xl border border-border bg-background px-5 py-2.5 text-sm font-semibold text-foreground transition-colors duration-200 hover:border-accent/40 hover:text-primary"
-                                    >
-                                        Clear filter
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </section>
-            </div>
-        </div>
+  const doctors = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return doctorRecords.filter(
+      (d) =>
+        (!specialty || d.specialty === specialty) &&
+        (!todayOnly || d.isAvailableToday) &&
+        (!term || `${d.name} ${d.specialty}`.toLowerCase().includes(term)),
     );
+  }, [query, specialty, todayOnly]);
+
+  const hasFilters = Boolean(specialty || todayOnly || query.trim());
+  const clearAll = () => {
+    setQuery("");
+    router.replace(pathname, { scroll: false });
+  };
+
+  return (
+    <div className="container py-8 md:py-10">
+      <header className="mb-6 max-w-2xl">
+        <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">Find a doctor</h1>
+        <p className="mt-1.5 text-foreground-muted">
+          Filter by specialty or name, then choose a time on the doctor&apos;s page.
+        </p>
+      </header>
+
+      <div className="card mb-6 space-y-3 p-3 sm:p-4">
+        <div className="relative">
+          <Search
+            size={16}
+            className="pointer-events-none absolute inset-y-0 start-3.5 my-auto text-subtle"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search by doctor name or specialty"
+            aria-label="Search doctors"
+            className="control ps-10"
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+          <Chip active={!specialty} onClick={() => setParam("specialty", null)}>
+            All
+          </Chip>
+          {specialties.map((s) => (
+            <Chip
+              key={s.name}
+              tone={s.tone}
+              active={specialty === s.name}
+              onClick={() => setParam("specialty", specialty === s.name ? null : s.name)}
+            >
+              {s.name}
+            </Chip>
+          ))}
+          <span className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
+          <Chip tone="emerald" active={todayOnly} onClick={() => setParam("today", todayOnly ? null : "1")}>
+            Available today
+          </Chip>
+        </div>
+      </div>
+
+      <p className="mb-4 text-sm font-medium text-foreground-muted" aria-live="polite">
+        {doctors.length} {doctors.length === 1 ? "doctor" : "doctors"}
+        {specialty && <> in {specialty}</>}
+      </p>
+
+      {doctors.length ? (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {doctors.map((doctor) => (
+            <li key={doctor.id}>
+              <DoctorCard doctor={doctor} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="card">
+          <EmptyState
+            icon={SearchX}
+            title="No doctors match"
+            description="Try a different name or specialty, or remove a filter."
+          >
+            {hasFilters && (
+              <Button variant="secondary" onClick={clearAll}>
+                Clear filters
+              </Button>
+            )}
+          </EmptyState>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DoctorsSkeleton() {
+  return (
+    <div className="container py-8 md:py-10" aria-busy="true">
+      <div className="skeleton mb-6 h-10 w-56" />
+      <div className="skeleton mb-6 h-28 w-full" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="skeleton h-72" />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function DoctorsPage() {
-    return (
-        <main className="min-h-screen bg-background pb-20 pt-10 md:pt-12">
-            <Suspense>
-                <DoctorsContent />
-            </Suspense>
-        </main>
-    );
+  return (
+    <Suspense fallback={<DoctorsSkeleton />}>
+      <DoctorsContent />
+    </Suspense>
+  );
 }

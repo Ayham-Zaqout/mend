@@ -1,22 +1,9 @@
-import { Mail, Phone, MapPin } from "lucide-react";
+const email = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "";
+const phone = process.env.NEXT_PUBLIC_CONTACT_PHONE?.trim() || "";
 
-export const CONTACT_DETAILS = [
-  {
-    icon: Mail,
-    label: "Email",
-    value: "support@clinivo.app",
-    href: "mailto:support@clinivo.app",
-  },
-  {
-    icon: Phone,
-    label: "Phone",
-    value: "+966-000-000-000",
-    href: "tel:+966000000000",
-  },
-  {
-    icon: MapPin,
-    label: "Office",
-    value: "Digital Hub, Riyadh, Saudi Arabia",
-    href: "#",
-  },
-];
+export const CONTACT = {
+  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : "",
+  phone,
+  phoneHref: phone ? `tel:${phone.replace(/[^+\d]/g, "")}` : "",
+  office: process.env.NEXT_PUBLIC_CONTACT_ADDRESS?.trim() || "",
+};

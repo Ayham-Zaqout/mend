@@ -1,22 +1,21 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { ToastProvider } from "@/components/ui/Toast";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
 });
 
 export const metadata = {
-  title: "Mend — Book appointments with trusted doctors",
+  title: {
+    default: "Mend — Book appointments with doctors",
+    template: "%s | Mend",
+  },
   description:
-    "Browse verified specialists, pick a slot, and confirm your appointment in under two minutes.",
+    "Browse doctors by specialty, pick a time, and send your appointment request in minutes.",
   icons: {
     icon: "/favicon.svg",
   },
@@ -24,14 +23,21 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body>
-        <Navbar />
-        {children}
-        <Footer />
+    <html lang="en" className={`${jakarta.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">
+        <ToastProvider>
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[80] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+          >
+            Skip to content
+          </a>
+          <Navbar />
+          <main id="main" className="flex-1">
+            {children}
+          </main>
+          <Footer />
+        </ToastProvider>
       </body>
     </html>
   );

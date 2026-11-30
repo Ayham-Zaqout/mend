@@ -1,309 +1,184 @@
 "use client";
 
-import { useState } from "react";
-import {
-    Phone, MapPin, Calendar, Mail, Smile,
-    Save, Edit2, Camera, Activity, AlertTriangle, Stethoscope
-} from "lucide-react";
-import Image from "next/image";
+import { useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import { Info, Lock, Pencil } from "lucide-react";
 
-function FieldRow({ icon: Icon, label, children }) {
-    return (
-        <div className="grid gap-3 sm:grid-cols-[160px_1fr] sm:items-start">
-            <span className="flex items-center gap-2.5 py-3 text-sm font-semibold text-foreground-muted">
-                <Icon size={15} className="text-accent" />
-                {label}
-            </span>
-            <div>{children}</div>
-        </div>
-    );
-}
+import Button from "@/components/ui/Button";
+import EmptyState from "@/components/ui/EmptyState";
+import Field from "@/components/ui/Field";
+import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/hooks/useAuth";
+import { useIsClient } from "@/hooks/useIsClient";
+import { authService } from "@/services/auth-service";
 
-function EditableInput({ value, onChange, placeholder, type = "text" }) {
-    return (
-        <input
-            type={type}
-            value={value}
-            onChange={onChange}
-            placeholder={placeholder}
-            className="input-premium"
-        />
-    );
-}
+const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"];
+const PHONE_RE = /^[+\d][\d\s\-()]{6,19}$/;
 
-function ReadValue({ children }) {
-    return (
-        <p className="py-3 text-sm font-semibold leading-relaxed text-foreground">
-            {children}
-        </p>
-    );
-}
-
-const DUMMY_PROFILE = {
-    name: "Sarah Johnson",
-    image: "/images/profile/profile.png",
-    email: "sarah@patient.mend.app",
-    phone: "+1 555 123 4567",
-    address: {
-        lin1: "142 Ember Street",
-        lin2: "New York, NY 10001",
-    },
-    gender: "Female",
-    dob: "1994-03-12",
-    medicalInfo: {
-        bloodType: "O+",
-        allergies: "Penicillin",
-        chronicConditions: "None reported",
-    },
+const EMPTY = {
+  phone: "",
+  address: "",
+  gender: "",
+  dob: "",
+  bloodType: "",
+  allergies: "",
+  chronicConditions: "",
 };
 
+const toForm = (user) => ({ name: user.name, ...EMPTY, ...pick(user) });
+function pick(user) {
+  const out = {};
+  for (const key of Object.keys(EMPTY)) if (user[key] !== undefined) out[key] = user[key];
+  return out;
+}
+
+function validate(v) {
+  const e = {};
+  if (v.name.trim().length < 2) e.name = "Enter your full name.";
+  if (v.phone && !PHONE_RE.test(v.phone.trim())) e.phone = "Enter a valid phone number.";
+  if (v.dob && new Date(v.dob) > new Date()) e.dob = "Date of birth can't be in the future.";
+  return e;
+}
+
+function Section({ title, children }) {
+  return (
+    <section className="card p-4 sm:p-6">
+      <h2 className="mb-4 text-base font-bold">{title}</h2>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+function ProfileForm({ user }) {
+  const toast = useToast();
+  const initial = useMemo(() => toForm(user), [user]);
+  const [values, setValues] = useState(initial);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+
+  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  const update = (field) => (e) => {
+    setValues((v) => ({ ...v, [field]: e.target.value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
+  const onSubmit = (e) => {
+    e.preventDefault();
+    if (saving) return;
+    const found = validate(values);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
+    try {
+      authService.updateProfile({ ...values, name: values.name.trim() });
+      toast.success("Profile saved.");
+    } catch {
+      toast.error("We couldn't save your profile. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="space-y-4">
+      <Section title="Personal details">
+        <Field label="Full name" name="name" autoComplete="name" value={values.name} onChange={update("name")} error={errors.name} />
+        <Field label="Email" type="email" value={user.email} disabled hint="Your sign-in email can't be changed here." readOnly />
+        <Field
+          label="Phone"
+          optional
+          name="phone"
+          type="tel"
+          autoComplete="tel"
+          inputMode="tel"
+          placeholder="+1 555 123 4567"
+          value={values.phone}
+          onChange={update("phone")}
+          error={errors.phone}
+        />
+        <Field label="Date of birth" optional name="dob" type="date" value={values.dob} onChange={update("dob")} error={errors.dob} />
+        <Field label="Gender" optional as="select" name="gender" value={values.gender} onChange={update("gender")}>
+          <option value="">Prefer not to say</option>
+          <option>Female</option>
+          <option>Male</option>
+        </Field>
+        <Field label="Address" optional name="address" autoComplete="street-address" value={values.address} onChange={update("address")} />
+      </Section>
+
+      <Section title="Medical information">
+        <Field label="Blood type" optional as="select" name="bloodType" value={values.bloodType} onChange={update("bloodType")}>
+          <option value="">Not specified</option>
+          {BLOOD_TYPES.map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </Field>
+        <Field label="Allergies" optional name="allergies" placeholder="e.g. Penicillin" value={values.allergies} onChange={update("allergies")} />
+        <Field
+          label="Chronic conditions"
+          optional
+          name="chronicConditions"
+          placeholder="e.g. Asthma"
+          value={values.chronicConditions}
+          onChange={update("chronicConditions")}
+          className="sm:col-span-2"
+        />
+      </Section>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="flex items-start gap-2 text-xs text-subtle">
+          <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+          Demo only: saved in this browser. Use fictional information, not real medical details.
+        </p>
+        <Button type="submit" loading={saving} disabled={!dirty}>
+          Save changes
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export default function ProfilePage() {
-    const [userData, setUserData] = useState(DUMMY_PROFILE);
-    const [isEdit, setIsEdit] = useState(false);
+  const pathname = usePathname();
+  const isClient = useIsClient();
+  const { status, user } = useAuth();
 
-    const handleSave = () => {
-        setIsEdit(false);
-    };
-
-    return (
-        <div className="container max-w-3xl px-6 py-14">
-            <div className="mb-8 space-y-1">
-                <p className="label-caps text-accent">Account</p>
-                <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-foreground">
-                    My Profile
-                </h1>
-            </div>
-
-            <div className="overflow-hidden rounded-3xl border border-border bg-surface shadow-card">
-                {/* Header Banner */}
-                <div className="relative bg-(image:--grad-primary) px-8 py-10">
-                    <div className="pointer-events-none absolute -bottom-12 -right-12 h-48 w-48 rounded-full bg-accent/30 blur-[60px]" />
-
-                    <div className="relative z-10 flex flex-col items-center gap-6 sm:flex-row">
-                        <div className="relative">
-                            <div className="h-24 w-24 overflow-hidden rounded-full border-2 border-white/30 shadow-xl">
-                                <Image
-                                    src={userData.image}
-                                    alt={userData.name}
-                                    width={96}
-                                    height={96}
-                                    className="h-full w-full object-cover"
-                                />
-                            </div>
-                            {isEdit && (
-                                <button
-                                    type="button"
-                                    className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-accent shadow-md transition-transform duration-200 hover:scale-110"
-                                    aria-label="Change avatar"
-                                >
-                                    <Camera size={14} className="text-white" />
-                                </button>
-                            )}
-                        </div>
-
-                        <div className="flex-1 space-y-1.5 text-center sm:text-left">
-                            {isEdit ? (
-                                <input
-                                    type="text"
-                                    value={userData.name}
-                                    onChange={(e) => setUserData((p) => ({ ...p, name: e.target.value }))}
-                                    className="w-full rounded-xl border border-white/30 bg-white/20 px-4 py-1.5 text-xl font-bold text-white placeholder-white/60 outline-none focus:bg-white/30 sm:w-72"
-                                    placeholder="Your name"
-                                />
-                            ) : (
-                                <h2 className="text-2xl font-bold text-white">{userData.name}</h2>
-                            )}
-                            <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-white/75 sm:justify-start">
-                                <Mail size={13} />
-                                {userData.email}
-                            </p>
-                        </div>
-
-                        <div>
-                            {isEdit ? (
-                                <button
-                                    type="button"
-                                    onClick={handleSave}
-                                    className="flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-bold text-primary shadow-lg transition-transform duration-200 hover:scale-[1.03] active:scale-[0.97]"
-                                >
-                                    <Save size={15} />
-                                    Save changes
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => setIsEdit(true)}
-                                    className="flex items-center gap-2 rounded-full border-[1.5px] border-white/35 bg-white/10 px-6 py-2.5 text-sm font-semibold text-white/90 transition-transform duration-200 hover:scale-[1.03] active:scale-[0.97]"
-                                >
-                                    <Edit2 size={14} />
-                                    Edit profile
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Body */}
-                <div className="divide-y divide-border px-8 py-8">
-                    <section className="space-y-5 pb-8">
-                        <h3 className="label-caps border-b border-border pb-3">
-                            Contact Information
-                        </h3>
-
-                        <FieldRow icon={Phone} label="Phone">
-                            {isEdit ? (
-                                <EditableInput
-                                    value={userData.phone}
-                                    onChange={(e) => setUserData((p) => ({ ...p, phone: e.target.value }))}
-                                    placeholder="+1 000 000 0000"
-                                />
-                            ) : (
-                                <ReadValue>{userData.phone}</ReadValue>
-                            )}
-                        </FieldRow>
-
-                        <FieldRow icon={MapPin} label="Address">
-                            {isEdit ? (
-                                <div className="space-y-2">
-                                    <EditableInput
-                                        value={userData.address.lin1}
-                                        onChange={(e) =>
-                                            setUserData((p) => ({
-                                                ...p,
-                                                address: { ...p.address, lin1: e.target.value },
-                                            }))
-                                        }
-                                        placeholder="Address line 1"
-                                    />
-                                    <EditableInput
-                                        value={userData.address.lin2}
-                                        onChange={(e) =>
-                                            setUserData((p) => ({
-                                                ...p,
-                                                address: { ...p.address, lin2: e.target.value },
-                                            }))
-                                        }
-                                        placeholder="Address line 2"
-                                    />
-                                </div>
-                            ) : (
-                                <ReadValue>
-                                    {userData.address.lin1}
-                                    <br />
-                                    {userData.address.lin2}
-                                </ReadValue>
-                            )}
-                        </FieldRow>
-                    </section>
-
-                    <section className="space-y-5 pt-8">
-                        <h3 className="label-caps border-b border-border pb-3">
-                            Basic Information
-                        </h3>
-
-                        <FieldRow icon={Smile} label="Gender">
-                            {isEdit ? (
-                                <select
-                                    value={userData.gender}
-                                    onChange={(e) => setUserData((p) => ({ ...p, gender: e.target.value }))}
-                                    className="input-premium cursor-pointer"
-                                >
-                                    <option value="Male">Male</option>
-                                    <option value="Female">Female</option>
-                                    <option value="Prefer not to say">Prefer not to say</option>
-                                </select>
-                            ) : (
-                                <ReadValue>{userData.gender}</ReadValue>
-                            )}
-                        </FieldRow>
-
-                        <FieldRow icon={Calendar} label="Date of Birth">
-                            {isEdit ? (
-                                <EditableInput
-                                    type="date"
-                                    value={userData.dob}
-                                    onChange={(e) => setUserData((p) => ({ ...p, dob: e.target.value }))}
-                                />
-                            ) : (
-                                <ReadValue>
-                                    {new Date(userData.dob).toLocaleDateString("en-US", {
-                                        year: "numeric",
-                                        month: "long",
-                                        day: "numeric",
-                                    })}
-                                </ReadValue>
-                            )}
-                        </FieldRow>
-                    </section>
-
-                    <section className="space-y-5 pt-8">
-                        <h3 className="label-caps border-b border-border pb-3">
-                            Medical Information
-                        </h3>
-
-                        <FieldRow icon={Activity} label="Blood Type">
-                            {isEdit ? (
-                                <select
-                                    value={userData.medicalInfo.bloodType}
-                                    onChange={(e) =>
-                                        setUserData((p) => ({
-                                            ...p,
-                                            medicalInfo: { ...p.medicalInfo, bloodType: e.target.value },
-                                        }))
-                                    }
-                                    className="input-premium cursor-pointer"
-                                >
-                                    <option value="">Select Blood Type</option>
-                                    <option value="A+">A+</option>
-                                    <option value="A-">A-</option>
-                                    <option value="B+">B+</option>
-                                    <option value="B-">B-</option>
-                                    <option value="AB+">AB+</option>
-                                    <option value="AB-">AB-</option>
-                                    <option value="O+">O+</option>
-                                    <option value="O-">O-</option>
-                                </select>
-                            ) : (
-                                <ReadValue>{userData.medicalInfo.bloodType || "Not specified"}</ReadValue>
-                            )}
-                        </FieldRow>
-
-                        <FieldRow icon={AlertTriangle} label="Allergies">
-                            {isEdit ? (
-                                <EditableInput
-                                    value={userData.medicalInfo.allergies}
-                                    onChange={(e) =>
-                                        setUserData((p) => ({
-                                            ...p,
-                                            medicalInfo: { ...p.medicalInfo, allergies: e.target.value },
-                                        }))
-                                    }
-                                    placeholder="e.g., Peanuts, Penicillin (leave blank if none)"
-                                />
-                            ) : (
-                                <ReadValue>{userData.medicalInfo.allergies || "None reported"}</ReadValue>
-                            )}
-                        </FieldRow>
-
-                        <FieldRow icon={Stethoscope} label="Chronic Conditions">
-                            {isEdit ? (
-                                <EditableInput
-                                    value={userData.medicalInfo.chronicConditions}
-                                    onChange={(e) =>
-                                        setUserData((p) => ({
-                                            ...p,
-                                            medicalInfo: { ...p.medicalInfo, chronicConditions: e.target.value },
-                                        }))
-                                    }
-                                    placeholder="e.g., Asthma, Diabetes (leave blank if none)"
-                                />
-                            ) : (
-                                <ReadValue>{userData.medicalInfo.chronicConditions || "None reported"}</ReadValue>
-                            )}
-                        </FieldRow>
-                    </section>
-                </div>
-            </div>
-        </div>
+  let body;
+  if (!isClient || status === "loading") {
+    body = (
+      <div className="space-y-4" aria-busy="true" aria-label="Loading profile">
+        <div className="skeleton h-64 w-full" />
+        <div className="skeleton h-44 w-full" />
+      </div>
     );
+  } else if (status !== "authenticated") {
+    body = (
+      <div className="card">
+        <EmptyState
+          icon={Lock}
+          title={status === "expired" ? "Your session expired" : "Sign in to see your profile"}
+          description="Your details are linked to your account."
+        >
+          <Button href={`/login?redirect=${encodeURIComponent(pathname)}`}>Sign in</Button>
+        </EmptyState>
+      </div>
+    );
+  } else {
+    // Remount the form when the stored profile changes so it never shows stale values.
+    body = <ProfileForm key={JSON.stringify(user)} user={user} />;
+  }
+
+  return (
+    <div className="container max-w-3xl py-8 md:py-10">
+      <header className="mb-6 flex items-center gap-3">
+        <span className="grid size-11 place-items-center rounded-xl bg-primary-soft text-primary">
+          <Pencil size={18} aria-hidden="true" />
+        </span>
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">My profile</h1>
+          <p className="text-sm text-foreground-muted">Keep your details up to date for the clinic.</p>
+        </div>
+      </header>
+      {body}
+    </div>
+  );
 }

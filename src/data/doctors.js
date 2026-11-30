@@ -192,3 +192,16 @@ export const doctorRecords = [
     isAvailableToday: false,
   },
 ];
+
+export function getDoctorById(doctorId) {
+  return doctorRecords.find((doctor) => doctor.id === doctorId) ?? null;
+}
+
+export function getRelatedDoctors(doctor, limit = 3) {
+  if (!doctor) return [];
+  const others = doctorRecords.filter((item) => item.id !== doctor.id);
+  return [
+    ...others.filter((item) => item.specialty === doctor.specialty),
+    ...others.filter((item) => item.specialty !== doctor.specialty),
+  ].slice(0, limit);
+}

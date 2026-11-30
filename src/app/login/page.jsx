@@ -1,196 +1,192 @@
 "use client";
 
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useState } from "react";
-import { ArrowRight, Eye, EyeOff, HeartPulse, Lock, Mail, ShieldCheck, User } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Info } from "lucide-react";
 
-import { BENEFITS } from "@/data/login";
+import Button from "@/components/ui/Button";
+import Field, { PasswordField } from "@/components/ui/Field";
+import { useToast } from "@/components/ui/Toast";
+import { useAuth } from "@/hooks/useAuth";
+import { authService } from "@/services/auth-service";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Only allow same-site relative redirects.
+const safeRedirect = (value) => (value && value.startsWith("/") && !value.startsWith("//") ? value : "/my-appointment");
+
+function validate(mode, values) {
+  const errors = {};
+  if (mode === "signup" && values.name.trim().length < 2) errors.name = "Enter your full name.";
+  if (!EMAIL_RE.test(values.email.trim())) errors.email = "Enter a valid email address.";
+  if (!values.password) errors.password = "Enter your password.";
+  else if (mode === "signup" && values.password.length < 8) errors.password = "Use at least 8 characters.";
+  if (mode === "signup" && values.confirm !== values.password) errors.confirm = "Passwords don't match.";
+  return errors;
+}
+
+function AuthForm() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const toast = useToast();
+  const { status } = useAuth();
+  const redirect = safeRedirect(params.get("redirect"));
+
+  const [mode, setMode] = useState(params.get("mode") === "signup" ? "signup" : "login");
+  const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "" });
+  const [errors, setErrors] = useState({});
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
+  const firstError = useRef(null);
+
+  // Signed-in visitors have nothing to do here.
+  useEffect(() => {
+    if (status === "authenticated" && !submitLock.current) router.replace(redirect);
+  }, [status, redirect, router]);
+
+  const isSignup = mode === "signup";
+  const update = (field) => (e) => {
+    setValues((v) => ({ ...v, [field]: e.target.value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
+    setFormError("");
+  };
+
+  const switchMode = (next) => {
+    setMode(next);
+    setErrors({});
+    setFormError("");
+  };
+
+  const onSubmit = async (e) => {
+    e.preventDefault();
+    if (submitLock.current) return;
+    const found = validate(mode, values);
+    setErrors(found);
+    if (Object.keys(found).length) {
+      requestAnimationFrame(() => firstError.current?.querySelector("[aria-invalid='true']")?.focus());
+      return;
+    }
+    submitLock.current = true;
+    setSubmitting(true);
+    try {
+      if (isSignup) await authService.signUp(values);
+      else await authService.signIn(values);
+      toast.success(isSignup ? "Your account is ready." : "Welcome back.");
+      router.replace(redirect);
+    } catch (error) {
+      submitLock.current = false;
+      setSubmitting(false);
+      setFormError(
+        error.code === "EMAIL_TAKEN"
+          ? "An account with this email already exists. Sign in instead."
+          : error.code === "INVALID_CREDENTIALS"
+            ? "Email or password is incorrect."
+            : "Something went wrong. Please try again.",
+      );
+    }
+  };
+
+  return (
+    <div className="container flex justify-center py-8 sm:py-12">
+      <div className="w-full max-w-md">
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+            {isSignup ? "Create your account" : "Welcome back"}
+          </h1>
+          <p className="mt-1.5 text-sm text-foreground-muted">
+            {isSignup ? "Request and track appointments in one place." : "Sign in to manage your appointments."}
+          </p>
+        </div>
+
+        {status === "expired" && !isSignup && (
+          <p role="status" className="mb-4 rounded-lg border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-sm font-medium text-warning-ink">
+            Your session expired. Please sign in again.
+          </p>
+        )}
+
+        <form onSubmit={onSubmit} noValidate className="card space-y-4 p-5 sm:p-6" ref={firstError}>
+          {formError && (
+            <p role="alert" className="rounded-lg border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-sm font-medium text-danger-ink">
+              {formError}
+            </p>
+          )}
+
+          {isSignup && (
+            <Field
+              label="Full name"
+              name="name"
+              autoComplete="name"
+              value={values.name}
+              onChange={update("name")}
+              error={errors.name}
+            />
+          )}
+          <Field
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            value={values.email}
+            onChange={update("email")}
+            error={errors.email}
+          />
+          <PasswordField
+            label="Password"
+            name="password"
+            autoComplete={isSignup ? "new-password" : "current-password"}
+            value={values.password}
+            onChange={update("password")}
+            error={errors.password}
+            hint={isSignup ? "At least 8 characters." : undefined}
+          />
+          {isSignup && (
+            <PasswordField
+              label="Confirm password"
+              name="confirm"
+              autoComplete="new-password"
+              value={values.confirm}
+              onChange={update("confirm")}
+              error={errors.confirm}
+            />
+          )}
+
+          <Button type="submit" size="lg" className="w-full" loading={submitting}>
+            {isSignup ? "Create account" : "Sign in"}
+          </Button>
+
+          <p className="text-center text-sm text-foreground-muted">
+            {isSignup ? "Already have an account?" : "New to Mend?"}{" "}
+            <button
+              type="button"
+              onClick={() => switchMode(isSignup ? "login" : "signup")}
+              className="font-semibold text-accent-ink hover:underline"
+            >
+              {isSignup ? "Sign in" : "Create an account"}
+            </button>
+          </p>
+        </form>
+
+        <p className="mt-4 flex items-start gap-2 text-xs text-subtle">
+          <Info size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+          Accounts are stored in this browser only until the Mend backend is connected.
+        </p>
+        <p className="mt-3 text-center text-sm">
+          <Link href="/" className="font-medium text-foreground-muted hover:text-foreground hover:underline">
+            Back to home
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export default function LoginPage() {
-    const [showPassword, setShowPassword] = useState(false);
-    const [state, setState] = useState("Login");
-
-    return (
-        <main className="px-4 py-8 sm:px-6 sm:py-12 lg:py-14">
-            <div className="container grid min-h-[calc(100vh-8rem)] max-w-6xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
-                <section className="max-w-2xl space-y-7">
-                    <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-accent shadow-soft">
-                        <HeartPulse className="h-4 w-4" />
-                        Mend Access
-                    </div>
-
-                    <div className="space-y-4">
-                        <h1 className="text-4xl font-extrabold leading-tight text-foreground sm:text-5xl">
-                            {state === "Login"
-                                ? "Sign in to manage healthcare with clarity."
-                                : "Create an account to start your journey."}
-                        </h1>
-                        <p className="max-w-xl text-base font-medium leading-7 text-foreground-muted">
-                            Access appointments, patient updates, and clinic activity through
-                            a secure Mend session.
-                        </p>
-                    </div>
-
-                    <div className="grid gap-3 sm:grid-cols-3">
-                        {BENEFITS.map(({ label, icon: Icon }) => (
-                            <div
-                                key={label}
-                                className="rounded-lg border border-border bg-surface p-4 shadow-soft"
-                            >
-                                <Icon className="mb-3 h-5 w-5 text-accent" />
-                                <p className="text-sm font-bold leading-snug text-foreground">
-                                    {label}
-                                </p>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-
-                <section
-                    className="w-full overflow-hidden rounded-xl border border-border bg-surface shadow-card lg:ml-auto lg:max-w-md"
-                    aria-labelledby="login-heading"
-                >
-                    <div className="h-1.5 w-full bg-(image:--grad-accent)" />
-
-                    <div className="space-y-6 p-6 sm:p-8">
-                        <div className="space-y-3">
-                            <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary-dim text-primary">
-                                <ShieldCheck className="h-6 w-6" strokeWidth={2} />
-                            </div>
-
-                            <div className="space-y-1">
-                                <h2 id="login-heading" className="text-2xl font-extrabold text-foreground">
-                                    {state === "Login" ? "Welcome back" : "Create Account"}
-                                </h2>
-                                <p className="text-sm font-medium text-foreground-muted">
-                                    {state === "Login"
-                                        ? "Use your Mend email and password to continue."
-                                        : "Fill in the details to register a new profile."}
-                                </p>
-                            </div>
-                        </div>
-
-                        <form className="space-y-4">
-                            {state === "Sign Up" && (
-                                <div className="space-y-1.5">
-                                    <label className="label-caps block" htmlFor="name">
-                                        Full Name
-                                    </label>
-                                    <div className="relative">
-                                        <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" />
-                                        <input
-                                            id="name"
-                                            type="text"
-                                            placeholder="John Smith"
-                                            className="input-premium pl-11"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                                <label className="label-caps block" htmlFor="email">
-                                    Email Address
-                                </label>
-                                <div className="relative">
-                                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" />
-                                    <input
-                                        id="email"
-                                        type="email"
-                                        autoComplete="email"
-                                        placeholder="name@clinic.com"
-                                        className="input-premium pl-11"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="space-y-1.5">
-                                <label className="label-caps block" htmlFor="password">
-                                    Password
-                                </label>
-                                <div className="relative">
-                                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" />
-                                    <input
-                                        id="password"
-                                        type={showPassword ? "text" : "password"}
-                                        autoComplete="current-password"
-                                        placeholder="Enter your password"
-                                        className="input-premium pl-11 pr-12"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowPassword((v) => !v)}
-                                        className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground"
-                                        aria-label={showPassword ? "Hide password" : "Show password"}
-                                    >
-                                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {state === "Sign Up" && (
-                                <div className="space-y-1.5">
-                                    <label className="label-caps block" htmlFor="confirmPassword">
-                                        Confirm Password
-                                    </label>
-                                    <div className="relative">
-                                        <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" />
-                                        <input
-                                            id="confirmPassword"
-                                            type={showPassword ? "text" : "password"}
-                                            placeholder="Re-enter your password"
-                                            className="input-premium pl-11"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-
-                            <button
-                                type="button"
-                                className="btn-premium btn-premium-primary mt-2 w-full gap-2.5 transition-transform duration-200 hover:-translate-y-0.5"
-                            >
-                                {state === "Login" ? "Sign in" : "Create account"}
-                                <ArrowRight className="h-4 w-4" />
-                            </button>
-                        </form>
-
-                        <p className="text-center text-sm font-medium text-foreground-muted">
-                            {state === "Login" ? (
-                                <>
-                                    New to Mend?{" "}
-                                    <button
-                                        type="button"
-                                        onClick={() => setState("Sign Up")}
-                                        className="font-semibold text-primary hover:underline"
-                                    >
-                                        Create an account
-                                    </button>
-                                </>
-                            ) : (
-                                <>
-                                    Already have an account?{" "}
-                                    <button
-                                        type="button"
-                                        onClick={() => setState("Login")}
-                                        className="font-semibold text-primary hover:underline"
-                                    >
-                                        Sign in here
-                                    </button>
-                                </>
-                            )}
-                        </p>
-
-                        <p className="text-center text-sm">
-                            <Link
-                                href="/"
-                                className="font-semibold text-foreground-muted transition-colors duration-200 hover:text-primary hover:underline"
-                            >
-                                Back to home
-                            </Link>
-                        </p>
-                    </div>
-                </section>
-            </div>
-        </main>
-    );
+  return (
+    <Suspense>
+      <AuthForm />
+    </Suspense>
+  );
 }

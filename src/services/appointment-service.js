@@ -1,75 +1,46 @@
-const STORAGE_KEY = "clinivo-appointments";
+import { createLocalStore } from "@/lib/local-store";
 
-function readAppointments() {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
+// Local demo persistence: appointments are kept in this browser only until a
+// backend exists. The key is unchanged so existing requests are preserved.
+const ACTIVE = ["pending", "confirmed"];
 
-function writeAppointments(appointments) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(appointments));
-}
+const store = createLocalStore("clinivo-appointments", (raw) => (raw ? JSON.parse(raw) : []));
 
-function createId() {
-  return `appt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
+export const appointmentStore = store;
+
+const fail = (code) => Object.assign(new Error(code), { code });
+const isActive = (item) => ACTIVE.includes(item.status);
 
 export const appointmentService = {
   async bookAppointment(payload) {
-    const appointments = readAppointments();
+    // Re-read storage so a slot taken in another tab is caught here.
+    const appointments = store.readRaw() ?? [];
+    const clash = appointments.filter((a) => isActive(a) && a.slotKey === payload.slotKey);
+    if (clash.some((a) => a.doctorId === payload.doctorId)) throw fail("SLOT_TAKEN");
+    if (clash.some((a) => a.patientId === payload.patientId)) throw fail("PATIENT_BUSY");
+
     const next = {
-      id: createId(),
+      id: `appt-${crypto.randomUUID()}`,
       ...payload,
       status: "pending",
       createdAt: new Date().toISOString(),
     };
-    appointments.unshift(next);
-    writeAppointments(appointments);
+    store.write([next, ...appointments]);
     return next;
   },
 
-  async getAppointments() {
-    return readAppointments();
-  },
-
-  async getAppointmentsByDoctor(doctorId) {
-    return readAppointments().filter((item) => item.doctorId === doctorId);
+  async cancelAppointment(id, patientId) {
+    const appointments = store.readRaw() ?? [];
+    const target = appointments.find((a) => a.id === id);
+    // Authorization: a patient may only cancel their own active requests.
+    if (!target || target.patientId !== patientId) throw fail("NOT_FOUND");
+    if (!isActive(target)) throw fail("NOT_CANCELLABLE");
+    store.write(appointments.map((a) => (a.id === id ? { ...a, status: "cancelled" } : a)));
   },
 
   async getAppointmentsByPatient(patientId) {
-    return readAppointments().filter((item) => item.patientId === patientId);
-  },
-
-  async updateAppointmentStatus(id, status) {
-    const appointments = readAppointments();
-    const next = appointments.map((item) =>
-      item.id === id ? { ...item, status } : item
-    );
-    writeAppointments(next);
-    return next.find((item) => item.id === id) ?? null;
-  },
-
-  async getTodayQueue(doctorId) {
-    const today = new Date().toLocaleDateString([], {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
-    return (await this.getAppointmentsByDoctor(doctorId)).filter(
-      (item) =>
-        item.dateLabel?.includes(String(new Date().getDate())) ||
-        item.status === "confirmed"
-    );
-  },
-
-  async getPendingRequests(doctorId) {
-    return (await this.getAppointmentsByDoctor(doctorId)).filter(
-      (item) => item.status === "pending"
-    );
+    return (store.readRaw() ?? []).filter((item) => item.patientId === patientId);
   },
 };
+
+export { isActive as isActiveAppointment };
